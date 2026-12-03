@@ -211,7 +211,12 @@ def read_capacity_by_region(path: str | Path) -> pd.DataFrame:
     """
     wb = load_workbook(path, read_only=True, data_only=True)
     try:
-        ws = next(s for s in wb.worksheets if s.title.lower().startswith("capacidad"))
+        ws = next(
+            (sheet for sheet in wb.worksheets if sheet.title.lower().startswith("capacidad")),
+            None,
+        )
+        if ws is None:
+            raise ValueError(f"{path}: no worksheet name starts with 'Capacidad'")
         grid = [list(r) for r in ws.iter_rows(values_only=True)]
     finally:
         wb.close()
