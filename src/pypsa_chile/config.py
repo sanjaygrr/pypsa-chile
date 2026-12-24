@@ -60,7 +60,10 @@ def validate_config(cfg: dict) -> None:
     total = sum(shares.values())
     if abs(total - 1.0) > 1e-6:
         raise ValueError(f"demand.zone_shares must sum to 1, got {total:.4f}")
-    for a, b, cap in cfg["transmission"]["links"]:
+    for i, link in enumerate(cfg["transmission"]["links"]):
+        if not isinstance(link, (list, tuple)) or len(link) != 3:
+            raise ValueError(f"transmission.links[{i}] must contain exactly three fields: from, to, mw")
+        a, b, cap = link
         if a not in zones or b not in zones:
             raise ValueError(f"transmission link {a}-{b} references an unknown zone")
         if cap < 0:
