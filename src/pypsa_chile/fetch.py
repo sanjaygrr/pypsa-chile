@@ -38,6 +38,11 @@ def load_manifest(data_dir: Path) -> dict:
     return {}
 
 
+def _is_xlsx(path: Path) -> bool:
+    with open(path, "rb") as f:
+        return f.read(2) == b"PK"
+
+
 def _record_source(url: str, dest: Path, data_dir: Path) -> None:
     manifest = load_manifest(data_dir)
     manifest[dest.name] = {
@@ -57,6 +62,11 @@ def download(url: str, data_dir: Path, force: bool = False) -> Path:
     if dest.exists() and not force:
         cached_url = load_manifest(data_dir).get(dest.name, {}).get("url")
         if cached_url is None:
+            if not _is_xlsx(dest):
+                raise RuntimeError(
+                    f"{dest} is not an xlsx file; "
+                    "download it again with `pypsa-chile fetch --force`"
+                )
             log.warning("using cached %s without a recorded source URL", dest.name)
             _record_source(url, dest, data_dir)
             return dest
@@ -70,10 +80,9 @@ def download(url: str, data_dir: Path, force: bool = False) -> Path:
         with open(tmp, "wb") as f:
             for chunk in r.iter_content(1 << 20):
                 f.write(chunk)
-    with open(tmp, "rb") as f:
-        if f.read(2) != b"PK":
-            tmp.unlink()
-            raise RuntimeError(f"{url} did not return an xlsx file")
+    if not _is_xlsx(tmp):
+        tmp.unlink()
+        raise RuntimeError(f"{url} did not return an xlsx file")
     tmp.replace(dest)
     _record_source(url, dest, data_dir)
     return dest
@@ -134,7 +143,10 @@ def fetch(cfg: dict, data_dir: Path, force: bool = False) -> list[Path]:
 
 def _check_generation_schema(path: Path) -> None:
     required = {"time", "region", "tipo", "subtipo", "mwh"}
-    columns = pd.read_csv(path, nrows=0).columns
+    try:
+        columns = pd.read_csv(path, nrows=0).columns
+    except pd.errors.EmptyDataError:
+        columns = []
     missing = required - set(columns)
     if missing:
         raise ValueError(

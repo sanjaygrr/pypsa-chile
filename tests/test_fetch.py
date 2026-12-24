@@ -66,3 +66,21 @@ def test_cached_download_records_missing_source(tmp_path, monkeypatch, existing)
         assert manifest["other.xlsx"] == existing["other.xlsx"]
     assert fetch_mod.download(url, tmp_path).read_bytes() == payload
     assert fetch_mod.load_manifest(tmp_path) == manifest
+
+
+@pytest.mark.parametrize("payload", [b"", b"<html>not found</html>"])
+def test_cached_download_rejects_non_xlsx(tmp_path, payload):
+    raw = tmp_path / "raw"
+    raw.mkdir()
+    (raw / "cached.xlsx").write_bytes(payload)
+    with pytest.raises(RuntimeError, match="fetch --force"):
+        fetch_mod.download("https://example.org/cached.xlsx", tmp_path)
+    assert not (raw / "manifest.json").exists()
+
+
+def test_generation_cache_empty_file(cfg, tmp_path):
+    path = fetch_mod.generation_path(tmp_path, 2025)
+    path.parent.mkdir()
+    pd.DataFrame().to_csv(path, index=False, compression="gzip")
+    with pytest.raises(ValueError, match="fetch --force"):
+        fetch_mod.load_generation(cfg, tmp_path)
