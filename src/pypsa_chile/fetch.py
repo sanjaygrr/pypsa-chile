@@ -38,6 +38,17 @@ def load_manifest(data_dir: Path) -> dict:
     return {}
 
 
+def _record_source(url: str, dest: Path, data_dir: Path) -> None:
+    manifest = load_manifest(data_dir)
+    manifest[dest.name] = {
+        "url": url,
+        "sha256": _sha256(dest),
+        "bytes": dest.stat().st_size,
+        "downloaded_utc": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
+    }
+    _manifest_path(data_dir).write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+
+
 def download(url: str, data_dir: Path, force: bool = False) -> Path:
     """Download ``url`` into ``data_dir/raw`` and record it in the manifest."""
     raw = data_dir / "raw"
@@ -47,6 +58,7 @@ def download(url: str, data_dir: Path, force: bool = False) -> Path:
         cached_url = load_manifest(data_dir).get(dest.name, {}).get("url")
         if cached_url is None:
             log.warning("using cached %s without a recorded source URL", dest.name)
+            _record_source(url, dest, data_dir)
             return dest
         if cached_url == url:
             log.info("using cached %s", dest.name)
@@ -63,14 +75,7 @@ def download(url: str, data_dir: Path, force: bool = False) -> Path:
             tmp.unlink()
             raise RuntimeError(f"{url} did not return an xlsx file")
     tmp.replace(dest)
-    manifest = load_manifest(data_dir)
-    manifest[dest.name] = {
-        "url": url,
-        "sha256": _sha256(dest),
-        "bytes": dest.stat().st_size,
-        "downloaded_utc": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
-    }
-    _manifest_path(data_dir).write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+    _record_source(url, dest, data_dir)
     return dest
 
 

@@ -33,3 +33,36 @@ def test_load_generation_valid_schema(cfg, tmp_path):
     loaded = fetch_mod.load_generation(cfg, tmp_path)
     assert pd.api.types.is_datetime64_any_dtype(loaded["time"])
     pd.testing.assert_frame_equal(loaded, frame.assign(time=pd.to_datetime(frame["time"])))
+
+
+@pytest.mark.parametrize("existing", [None, {"other.xlsx": {"url": "https://example.org/other.xlsx"}}, {"cached.xlsx": {"bytes": 0}}])
+def test_cached_download_records_missing_source(tmp_path, monkeypatch, existing):
+    import datetime as dt
+    import hashlib
+    import json
+
+    raw = tmp_path / "raw"
+    raw.mkdir()
+    dest = raw / "cached.xlsx"
+    payload = (FIXTURES / "capacity_by_region.xlsx").read_bytes()
+    dest.write_bytes(payload)
+    if existing is not None:
+        (raw / "manifest.json").write_text(json.dumps(existing))
+
+    def no_network(*args, **kwargs):
+        raise AssertionError("network access attempted")
+
+    monkeypatch.setattr(fetch_mod.requests, "get", no_network)
+    before = dt.datetime.now(dt.timezone.utc).replace(microsecond=0)
+    url = "https://example.org/cached.xlsx"
+    assert fetch_mod.download(url, tmp_path) == dest
+    manifest = fetch_mod.load_manifest(tmp_path)
+    entry = manifest[dest.name]
+    assert entry["url"] == url
+    assert entry["sha256"] == hashlib.sha256(payload).hexdigest()
+    assert entry["bytes"] == len(payload)
+    assert before <= dt.datetime.fromisoformat(entry["downloaded_utc"]) <= dt.datetime.now(dt.timezone.utc)
+    if existing and "other.xlsx" in existing:
+        assert manifest["other.xlsx"] == existing["other.xlsx"]
+    assert fetch_mod.download(url, tmp_path).read_bytes() == payload
+    assert fetch_mod.load_manifest(tmp_path) == manifest
