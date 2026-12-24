@@ -181,6 +181,12 @@ def build_report(results_dir: Path, out_path: Path | None = None) -> Path:
         f"<td><code>{v['sha256'][:16]}…</code></td><td>{html.escape(v['downloaded_utc'])}</td></tr>"
         for k, v in summary["sources"].items()
     )
+    sources_html = (
+        "<table><thead><tr><th>File</th><th>SHA-256</th><th>Downloaded (UTC)</th></tr></thead>"
+        f"<tbody>{sources_rows}</tbody></table>"
+        if summary["sources"] else
+        "<p><strong>Incomplete provenance.</strong> No source files were recorded for this run.</p>"
+    )
     notes = "".join(f"<li>{html.escape(x)}</li>" for x in summary["notes"]) or "<li>None.</li>"
     costs = pd.DataFrame({k: v for k, v in cfg["carriers"].items()}).T
     shares = pd.DataFrame({"share": cfg["demand"]["zone_shares"]})
@@ -249,8 +255,7 @@ period (maximum output, and the {cfg['thermal_availability'].get('must_run_quant
 <div class="card"><h3>Demand shares</h3>{_table(shares, {'share': '.3f'}, 'zone')}
 <h3>Corridors</h3>{_table(links, {'mw': ',.0f'}, 'from')}</div>
 <div class="card"><h3>Notes from the build</h3><ul class="notes">{notes}</ul></div>
-<div class="card"><h3>Data sources</h3><table><thead><tr><th>File</th><th>SHA-256</th><th>Downloaded (UTC)</th></tr></thead>
-<tbody>{sources_rows}</tbody></table>
+<div class="card"><h3>Data sources</h3>{sources_html}
 <p class="muted">Data: Coordinador Eléctrico Nacional, Reportes y Estadísticas.</p></div>
 </main></body></html>
 """
