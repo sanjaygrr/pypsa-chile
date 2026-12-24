@@ -109,6 +109,7 @@ def fetch(cfg: dict, data_dir: Path, force: bool = False) -> list[Path]:
             )
         out = generation_path(data_dir, year)
         if out.exists() and not force:
+            _check_generation_schema(out)
             log.info("using cached %s", out.name)
             written.append(out)
             continue
@@ -126,12 +127,24 @@ def fetch(cfg: dict, data_dir: Path, force: bool = False) -> list[Path]:
     return written
 
 
+def _check_generation_schema(path: Path) -> None:
+    required = {"time", "region", "tipo", "subtipo", "mwh"}
+    columns = pd.read_csv(path, nrows=0).columns
+    missing = required - set(columns)
+    if missing:
+        raise ValueError(
+            f"{path} is missing columns {', '.join(sorted(missing))}; "
+            "regenerate with `pypsa-chile fetch --force`"
+        )
+
+
 def load_generation(cfg: dict, data_dir: Path) -> pd.DataFrame:
     frames = []
     for year in years_needed(cfg):
         path = generation_path(Path(data_dir), year)
         if not path.exists():
             raise FileNotFoundError(f"{path} missing, run `pypsa-chile fetch` first")
+        _check_generation_schema(path)
         frames.append(pd.read_csv(path, parse_dates=["time"]))
     return pd.concat(frames, ignore_index=True)
 
