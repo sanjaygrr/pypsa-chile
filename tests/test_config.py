@@ -47,3 +47,13 @@ def test_invalid_configs(mutate):
     mutate(cfg)
     with pytest.raises(ValueError):
         validate_config(cfg)
+
+
+@pytest.mark.parametrize("link", [["centro", "sur"], ["centro", "sur", 10, 20]])
+def test_link_requires_exactly_three_fields(tmp_path, link):
+    import yaml
+
+    path = tmp_path / "config.yaml"
+    path.write_text(yaml.safe_dump({"transmission": {"links": [link]}}))
+    with pytest.raises(ValueError, match=r"transmission.links\[0\].*exactly three"):
+        load_config(path)
