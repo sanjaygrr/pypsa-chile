@@ -61,12 +61,12 @@ def download(url: str, data_dir: Path, force: bool = False) -> Path:
     dest = raw / url.rsplit("/", 1)[-1]
     if dest.exists() and not force:
         cached_url = load_manifest(data_dir).get(dest.name, {}).get("url")
+        if cached_url in (None, url) and not _is_xlsx(dest):
+            raise RuntimeError(
+                f"{dest} is not an xlsx file; "
+                "download it again with `pypsa-chile fetch --force`"
+            )
         if cached_url is None:
-            if not _is_xlsx(dest):
-                raise RuntimeError(
-                    f"{dest} is not an xlsx file; "
-                    "download it again with `pypsa-chile fetch --force`"
-                )
             log.warning("using cached %s without a recorded source URL", dest.name)
             _record_source(url, dest, data_dir)
             return dest
