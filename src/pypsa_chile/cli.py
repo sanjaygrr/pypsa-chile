@@ -1,4 +1,4 @@
-"""Command line interface: ``pypsa-chile fetch | run | report``."""
+"""Simula el despacho económico del Sistema Eléctrico Nacional de Chile."""
 
 from __future__ import annotations
 
@@ -11,11 +11,26 @@ from . import __version__
 from .config import load_config
 
 
-def _common(p: argparse.ArgumentParser) -> None:
-    p.add_argument("-c", "--config", type=Path, help="YAML file overriding the default config")
-    p.add_argument("--data-dir", type=Path, default=Path("data"), help="where raw and processed data live")
-    p.add_argument("--start", help="first day of the period, YYYY-MM-DD (overrides config)")
-    p.add_argument("--end", help="last day of the period, YYYY-MM-DD (overrides config)")
+class _HelpFormatter(argparse.HelpFormatter):
+    def add_usage(self, usage, actions, groups, prefix=None):
+        # argparse passes an empty prefix when building the subcommand name.
+        super().add_usage(usage, actions, groups, "Uso: " if prefix is None else prefix)
+
+
+def _options(parser: argparse.ArgumentParser, *, common: bool = False):
+    options = parser.add_argument_group("Opciones")
+    options.add_argument("-h", "--help", action="help", default=argparse.SUPPRESS,
+                         help="Muestra esta ayuda y termina.")
+    if common:
+        options.add_argument("-c", "--config", type=Path, metavar="ARCHIVO",
+                             help="Archivo YAML que modifica la configuración predeterminada.")
+        options.add_argument("--data-dir", type=Path, default=Path("data"), metavar="DIR",
+                             help="Directorio de datos originales y procesados (por defecto: %(default)s).")
+        options.add_argument("--start", metavar="AAAA-MM-DD",
+                             help="Primer día del período. Reemplaza la fecha configurada.")
+        options.add_argument("--end", metavar="AAAA-MM-DD",
+                             help="Último día del período. Reemplaza la fecha configurada.")
+    return options
 
 
 def _load(args) -> dict:
@@ -28,23 +43,37 @@ def _load(args) -> dict:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="pypsa-chile", description=__doc__)
-    parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
-    parser.add_argument("-v", "--verbose", action="store_true")
-    sub = parser.add_subparsers(dest="command", required=True)
+    settings = {"add_help": False, "formatter_class": _HelpFormatter}
+    parser = argparse.ArgumentParser(prog="pypsa-chile", description=__doc__, **settings)
+    options = _options(parser)
+    options.add_argument("--version", action="version", version=f"%(prog)s {__version__}",
+                         help="Muestra la versión del programa y termina.")
+    options.add_argument("-v", "--verbose", action="store_true",
+                         help="Muestra información detallada durante la ejecución.")
+    sub = parser.add_subparsers(title="Comandos", dest="command", required=True)
 
-    p_fetch = sub.add_parser("fetch", help="download and process CEN data for the period")
-    _common(p_fetch)
-    p_fetch.add_argument("--force", action="store_true", help="download and parse again")
+    def command(name: str, description: str) -> argparse.ArgumentParser:
+        return sub.add_parser(name, help=description, description=description, **settings)
 
-    p_run = sub.add_parser("run", help="build the network, solve the dispatch and compare")
-    _common(p_run)
-    p_run.add_argument("-o", "--out", type=Path, default=Path("results"), help="results directory")
-    p_run.add_argument("--report", action="store_true", help="also write the HTML report")
+    p_fetch = command("fetch", "Descarga y procesa los datos del CEN para el período indicado.")
+    fetch_options = _options(p_fetch, common=True)
+    fetch_options.add_argument("--force", action="store_true",
+                               help="Vuelve a descargar y procesar los datos aunque ya existan.")
 
-    p_rep = sub.add_parser("report", help="write the HTML report for a results directory")
-    p_rep.add_argument("results", type=Path, nargs="?", default=Path("results"))
-    p_rep.add_argument("-o", "--out", type=Path, help="output HTML path")
+    p_run = command("run", "Construye la red, optimiza el despacho y lo compara con la generación observada.")
+    run_options = _options(p_run, common=True)
+    run_options.add_argument("-o", "--out", type=Path, default=Path("results"), metavar="DIR",
+                             help="Directorio de resultados (por defecto: %(default)s).")
+    run_options.add_argument("--report", action="store_true", help="Genera también el informe HTML.")
+
+    p_rep = command("report", "Genera un informe HTML a partir de los resultados.")
+    inputs = p_rep.add_argument_group("Argumentos")
+    inputs.add_argument("results", type=Path, nargs="?", default=Path("results"), metavar="DIR",
+                        help="Directorio de resultados (por defecto: %(default)s).")
+    report_options = _options(p_rep)
+    report_options.add_argument("-o", "--out", type=Path, metavar="ARCHIVO",
+                                help="Ruta del informe HTML (por defecto: report.html en el "
+                                     "directorio de resultados).")
 
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO if args.verbose else logging.WARNING,

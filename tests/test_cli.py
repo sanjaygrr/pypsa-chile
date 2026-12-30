@@ -7,6 +7,25 @@ from pypsa_chile import cli
 from pypsa_chile.parse import read_capacity_by_region
 
 
+@pytest.mark.parametrize("args, expected", [
+    ([], ("Comandos:", "datos del CEN", "despacho", "informe HTML", "--verbose")),
+    (["fetch"], ("datos del CEN", "--force", "Vuelve a descargar", "Primer día", "Último día")),
+    (["run"], ("optimiza el despacho", "--report", "Directorio de resultados", "informe HTML")),
+    (["report"], ("--out", "Directorio de resultados", "Ruta del informe HTML")),
+])
+def test_help_in_spanish(args, expected, capsys):
+    with pytest.raises(SystemExit) as exc:
+        cli.main([*args, "--help"])
+    assert exc.value.code == 0
+    output = capsys.readouterr()
+    assert not output.err
+    text = " ".join(output.out.split())
+    assert text.startswith(" ".join(["Uso: pypsa-chile", *args]))
+    assert "Opciones:" in text and "Muestra esta ayuda" in text
+    for phrase in expected:
+        assert phrase in text
+
+
 @pytest.fixture
 def data_dir(tmp_path):
     """A data directory laid out as `pypsa-chile fetch` would leave it."""
