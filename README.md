@@ -52,6 +52,26 @@ With [uv](https://github.com/astral-sh/uv): `uv venv && uv pip install -e ".[tes
 
 ## Usage
 
+### Try one day offline
+
+After installation, run this from the repository root. It uses the small
+excerpts in [`tests/fixtures`](tests/fixtures) and skips `pypsa-chile fetch`.
+
+```bash
+python examples/offline.py
+```
+
+The [example](examples/offline.py) prepares `data/offline/processed/` and
+solves October 6, 2025 with a two-day thermal look-back. Open
+`results/offline/report.html` in a browser, or inspect `summary.json` and
+the CSV files alongside it. The report shows **Incomplete provenance**
+because the fixtures have no download manifest.
+
+Rerunning the example refreshes only the sample files under `data/offline/`
+and `results/offline/`. Your full-year cache and regular results stay separate.
+
+### Run with CEN data
+
 ```bash
 pypsa-chile fetch                 # ~100 MB download, a few minutes to parse
 pypsa-chile run --report          # writes results/ and results/report.html
